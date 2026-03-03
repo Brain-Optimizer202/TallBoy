@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TallBoy KPI Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --border: #2a2d3a;
+      --text: #e4e4e7;
+      --muted: #71717a;
+      --green: #22c55e;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { font-size: 20px; font-weight: 600; }
+    .period-select {
+      display: flex;
+      gap: 4px;
+      background: var(--card);
+      border-radius: 8px;
+      padding: 3px;
+    }
+    .period-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .period-btn.active {
+      background: var(--blue);
+      color: white;
+    }
+    .status {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .kpi-sub.up { color: var(--green); }
+    .kpi-sub.down { color: var(--red); }
+    .charts-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 700px) {
+      .charts-row { grid-template-columns: 1fr; }
+    }
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .chart-card h3 {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      font-weight: 500;
+    }
+    .pl-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .pl-table td {
+      padding: 5px 8px;
+    }
+    .pl-table .pl-label { color: var(--text); }
+    .pl-table .pl-amount { text-align: right; font-variant-numeric: tabular-nums; }
+    .pl-table .pl-pct { text-align: right; color: var(--muted); font-size: 12px; width: 60px; }
+    .pl-table .pl-bold td { font-weight: 600; }
+    .pl-table .pl-sub .pl-label { padding-left: 20px; color: var(--muted); font-size: 12px; }
+    .pl-table .pl-sub .pl-amount { color: var(--muted); font-size: 12px; }
+    .pl-table .pl-divider td { border-bottom: 1px solid var(--border); padding: 2px 0; }
+    .pl-table .pl-header td { color: var(--muted); font-size: 11px; padding-top: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .pl-table .pl-total td { border-top: 2px solid var(--text); padding-top: 8px; }
+    .trend-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 12px;
+    }
+    .trend-table th {
+      text-align: left;
+      color: var(--muted);
+      font-weight: 500;
+      padding: 4px 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+    }
+    .trend-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .trend-table td.num { text-align: right; }
+    .green { color: var(--green); }
+    .red { color: var(--red); }
+    .amber { color: var(--amber); }
+    .loading {
+      text-align: center;
+      padding: 60px;
+      color: var(--muted);
+    }
+    .error-msg {
+      background: #2d1515;
+      border: 1px solid var(--red);
+      border-radius: 8px;
+      padding: 16px;
+      color: var(--red);
+      text-align: center;
+      margin: 20px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>TallBoy KPIs</h1>
+    <div class="period-select">
+      <button class="period-btn active" data-range="week">This Week</button>
+      <button class="period-btn" data-range="month">This Month</button>
+      <button class="period-btn" data-range="ytd">YTD</button>
+    </div>
+    <div class="status" id="status">Loading...</div>
+  </header>
+
+  <div id="content">
+    <div class="loading" id="loading">Loading dashboard data...</div>
+  </div>
+
+  <script>
+    // =============================================
+    // CONFIGURATION
+    // =============================================
+    // After deploying the Apps Script Web App, paste the URL here:
+    const API_URL = 'https://script.google.com/macros/s/AKfycbx96SH3H6IYfahTLXG2dvRfVRc9A1fJ6iXF6KUW3pbXar57sr9zGt7j4knTz5LZi7odRg/exec';
+
+    let currentRange = 'week';
+    let dashData = {};
+
+    // =============================================
+    // INIT
+    // =============================================
+    document.querySelectorAll('.period-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRange = btn.dataset.range;
+        fetchData();
+      });
+    });
+
+    fetchData();
+    // Auto-refresh every 5 minutes
+    setInterval(fetchData, 5 * 60 * 1000);
+
+    // =============================================
+    // DATA FETCHING
+    // =============================================
+    async function fetchData() {
+      document.getElementById('status').textContent = 'Refreshing...';
+      try {
+        const resp = await fetch(API_URL + '?action=all&range=' + currentRange);
+        dashData = await resp.json();
+
+        if (dashData.error) {
+          showError(dashData.error);
+          return;
+        }
+
+        render();
+        const time = new Date(dashData.updated || Date.now()).toLocaleTimeString();
+        document.getElementById('status').textContent = 'Updated ' + time;
+      } catch (e) {
+        showError('Could not reach the API. Check the URL in index.html.');
+      }
+    }
+
+    function showError(msg) {
+      document.getElementById('content').innerHTML =
+        '<div class="error-msg">' + msg + '</div>';
+    }
+
+    // =============================================
+    // RENDER
+    // =============================================
+    function render() {
+      const kpi = dashData.kpi || {};
+      const trend = dashData.trend || {};
+      const pl = dashData.pl || {};
+
+      let html = '';
+
+      // KPI Cards
+      html += '<div class="kpi-grid">';
+      html += kpiCard('Revenue', fmtDollar(kpi.sales?.total), wowBadge(kpi.sales?.wowChange));
+      html += kpiCard('COGS', fmtPct(kpi.cogs?.pct), 'Target: ' + fmtPct(kpi.cogs?.benchmarkLow) + ' - ' + fmtPct(kpi.cogs?.benchmarkHigh), pctColor(kpi.cogs?.pct, 0.27));
+      html += kpiCard('Labor', fmtPct(kpi.labor?.pct), 'FOH ' + fmtPct(kpi.labor?.fohPct) + ' / BOH ' + fmtPct(kpi.labor?.bohPct), pctColor(kpi.labor?.pct, 0.32));
+      html += kpiCard('Prime Cost', fmtPct(kpi.primeCost?.pct), fmtDollar(kpi.primeCost?.total) + ' of ' + fmtDollar(kpi.sales?.total), pctColor(kpi.primeCost?.pct, 0.60));
+      html += kpiCard('Guests', (kpi.guestMetrics?.guestCount || 0).toLocaleString(), kpi.guestMetrics?.daysReporting + ' days reporting');
+      html += kpiCard('Check Avg', '$' + (kpi.guestMetrics?.checkAvg || 0).toFixed(2), '');
+      html += '</div>';
+
+      // Charts row
+      html += '<div class="charts-row">';
+      html += '<div class="chart-card"><h3>Daily Sales (Last 30 Days)</h3><canvas id="salesChart" height="180"></canvas></div>';
+      html += '<div class="chart-card"><h3>Revenue Mix</h3><canvas id="mixChart" height="180"></canvas></div>';
+      html += '</div>';
+
+      // P&L + Monthly Trend row
+      html += '<div class="charts-row">';
+
+      // Mini P&L
+      html += '<div class="chart-card"><h3>Estimated P&L (' + (kpi.periodLabel || currentRange) + ')</h3>';
+      html += buildPLTable(kpi);
+      html += '</div>';
+
+      // Monthly trend table
+      html += '<div class="chart-card"><h3>Monthly Trend</h3>';
+      html += buildMonthlyTrend(pl.months || []);
+      html += '</div>';
+
+      html += '</div>';
+
+      // Monthly EBITA chart
+      if (pl.months && pl.months.length > 3) {
+        html += '<div class="chart-card" style="margin-bottom:20px;"><h3>Monthly EBITA %</h3><canvas id="ebitaChart" height="120"></canvas></div>';
+      }
+
+      document.getElementById('content').innerHTML = html;
+
+      // Draw charts after DOM update
+      setTimeout(() => {
+        drawSalesChart(trend.dailySales || []);
+        drawMixChart(kpi.sales || {});
+        if (pl.months && pl.months.length > 3) drawEbitaChart(pl.months);
+      }, 50);
+    }
+
+    // =============================================
+    // KPI CARD
+    // =============================================
+    function kpiCard(label, value, sub, colorClass) {
+      return `<div class="kpi-card">
+        <div class="kpi-label">${label}</div>
+        <div class="kpi-value" ${colorClass ? 'style="color:var(--' + colorClass + ')"' : ''}>${value}</div>
+        <div class="kpi-sub">${sub || ''}</div>
+      </div>`;
+    }
+
+    function wowBadge(change) {
+      if (!change) return '';
+      const arrow = change >= 0 ? '&#9650;' : '&#9660;';
+      const cls = change >= 0 ? 'up' : 'down';
+      return `<span class="${cls}">${arrow} ${fmtPct(Math.abs(change))} WoW</span>`;
+    }
+
+    function pctColor(val, threshold) {
+      if (!val) return '';
+      return val > threshold ? 'red' : 'green';
+    }
+
+    // =============================================
+    // P&L TABLE
+    // =============================================
+    function buildPLTable(kpi) {
+      if (!kpi.sales) return '<div class="kpi-sub">No data</div>';
+      const s = kpi.sales, c = kpi.cogs, l = kpi.labor, pc = kpi.primeCost, np = kpi.netProfit;
+      const gross = (s.total || 0) - (c.total || 0);
+
+      let h = '<table class="pl-table">';
+      h += plBold('Sales', s.total, null);
+      h += plSub('Food', s.food);
+      h += plSub('Alcohol', s.alcohol);
+      h += plSub('Non Alcoholic', s.beverage);
+      h += plDiv();
+      h += plRow('COGS', -(c.total || 0), c.pct, true);
+      h += plBold('Gross Profit', gross, null);
+      h += plDiv();
+      h += plRow('Labor', -(l.total || 0), l.pct, true);
+      h += plBold('Prime Cost', -(pc.total || 0), pc.pct);
+      h += plDiv();
+      h += plTotal('Est. Net Profit', np?.estimated, np?.pct);
+      h += '</table>';
+      h += '<div class="kpi-sub" style="margin-top:6px;">Fixed costs estimated from trailing 3 month averages</div>';
+      return h;
+    }
+
+    function plBold(label, amt, pct) {
+      return `<tr class="pl-bold"><td class="pl-label">${label}</td><td class="pl-amount">${fmtDollar(amt)}</td><td class="pl-pct">${pct != null ? fmtPct(pct) : ''}</td></tr>`;
+    }
+    function plRow(label, amt, pct, neg) {
+      const c = neg ? 'red' : '';
+      return `<tr><td class="pl-label">${label}</td><td class="pl-amount ${c}">${fmtDollarSigned(amt)}</td><td class="pl-pct">${pct != null ? fmtPct(pct) : ''}</td></tr>`;
+    }
+    function plSub(label, amt) {
+      return `<tr class="pl-sub"><td class="pl-label">${label}</td><td class="pl-amount">${fmtDollar(amt)}</td><td></td></tr>`;
+    }
+    function plDiv() {
+      return '<tr class="pl-divider"><td colspan="3"></td></tr>';
+    }
+    function plTotal(label, amt, pct) {
+      const c = (amt || 0) >= 0 ? 'green' : 'red';
+      return `<tr class="pl-bold pl-total"><td class="pl-label">${label}</td><td class="pl-amount ${c}">${fmtDollarSigned(amt)}</td><td class="pl-pct ${c}">${pct != null ? fmtPct(pct) : ''}</td></tr>`;
+    }
+
+    // =============================================
+    // MONTHLY TREND TABLE
+    // =============================================
+    function buildMonthlyTrend(months) {
+      if (!months || months.length === 0) return '<div class="kpi-sub">No historical data</div>';
+      // Show last 6 months
+      const recent = months.slice(-6);
+      let h = '<table class="trend-table">';
+      h += '<tr><th>Month</th><th style="text-align:right">Sales</th><th style="text-align:right">COGS%</th><th style="text-align:right">Labor%</th><th style="text-align:right">EBITA%</th></tr>';
+      recent.forEach(m => {
+        const ec = (m.ebitaPct || 0) >= 0.15 ? 'green' : (m.ebitaPct || 0) >= 0 ? 'amber' : 'red';
+        h += `<tr>
+          <td>${m.month}</td>
+          <td class="num">${fmtDollarK(m.sales)}</td>
+          <td class="num">${fmtPctRaw(m.cogsPct)}</td>
+          <td class="num">${fmtPctRaw(m.laborPct)}</td>
+          <td class="num ${ec}">${fmtPctRaw(m.ebitaPct)}</td>
+        </tr>`;
+      });
+      h += '</table>';
+      return h;
+    }
+
+    // =============================================
+    // CHARTS
+    // =============================================
+    function drawSalesChart(dailySales) {
+      const ctx = document.getElementById('salesChart');
+      if (!ctx || !dailySales.length) return;
+
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: dailySales.map(d => {
+            const dt = new Date(d.date + 'T12:00:00');
+            return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          }),
+          datasets: [{
+            data: dailySales.map(d => d.sales),
+            backgroundColor: 'rgba(59,130,246,0.6)',
+            borderRadius: 3
+          }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#71717a', maxRotation: 45, font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: '#71717a', callback: v => '$' + (v/1000).toFixed(0) + 'k' }, grid: { color: '#2a2d3a' } }
+          }
+        }
+      });
+    }
+
+    function drawMixChart(sales) {
+      const ctx = document.getElementById('mixChart');
+      if (!ctx) return;
+
+      const labels = [];
+      const values = [];
+      const colors = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7'];
+
+      if (sales.food > 0) { labels.push('Food'); values.push(sales.food); }
+      if (sales.alcohol > 0) { labels.push('Alcohol'); values.push(sales.alcohol); }
+      if (sales.beverage > 0) { labels.push('Non Alc'); values.push(sales.beverage); }
+
+      if (values.length === 0) return;
+
+      new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{ data: values, backgroundColor: colors.slice(0, values.length), borderWidth: 0 }]
+        },
+        options: {
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#e4e4e7', padding: 12, font: { size: 11 } } }
+          },
+          cutout: '65%'
+        }
+      });
+    }
+
+    function drawEbitaChart(months) {
+      const ctx = document.getElementById('ebitaChart');
+      if (!ctx) return;
+
+      new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: months.map(m => m.month),
+          datasets: [{
+            label: 'EBITA %',
+            data: months.map(m => ((m.ebitaPct || 0) * 100)),
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34,197,94,0.1)',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 3
+          }, {
+            label: '20% Target',
+            data: months.map(() => 20),
+            borderColor: 'rgba(245,158,11,0.5)',
+            borderDash: [5, 5],
+            pointRadius: 0,
+            fill: false
+          }]
+        },
+        options: {
+          plugins: { legend: { labels: { color: '#e4e4e7', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#71717a', font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: '#71717a', callback: v => v + '%' }, grid: { color: '#2a2d3a' } }
+          }
+        }
+      });
+    }
+
+    // =============================================
+    // FORMATTERS
+    // =============================================
+    function fmtDollar(n) {
+      if (n == null) return '$0';
+      return '$' + Math.abs(n).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+    function fmtDollarSigned(n) {
+      if (n == null) return '$0';
+      if (n < 0) return '($' + Math.abs(n).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ')';
+      return '$' + n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+    function fmtDollarK(n) {
+      if (n == null) return '$0';
+      return '$' + (n / 1000).toFixed(1) + 'k';
+    }
+    function fmtPct(n) {
+      if (n == null) return '0.0%';
+      return (n * 100).toFixed(1) + '%';
+    }
+    function fmtPctRaw(n) {
+      // For values that might already be in % form (0.25) or whole number form (25)
+      if (n == null) return '0.0%';
+      if (Math.abs(n) < 1) return (n * 100).toFixed(1) + '%';
+      return n.toFixed(1) + '%';
+    }
+  </script>
+</body>
+</html>
